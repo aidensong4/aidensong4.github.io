@@ -1,0 +1,6 @@
+{
+  "name": "FuturePath",
+  "description": "청소년을 위한 고품격 인턴십, 공모전 정보 탐색 및 후기 공유 플랫폼 - FuturePath",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
