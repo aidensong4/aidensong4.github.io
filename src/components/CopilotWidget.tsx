@@ -4,6 +4,7 @@ import {
   MessageSquare, X, Send, Sparkles, RefreshCcw, 
   User, Bot, ExternalLink, HelpCircle 
 } from 'lucide-react';
+import { generateFallbackResponse } from '../utils/aiFallback';
 
 interface Message {
   role: 'user' | 'model';
@@ -121,12 +122,11 @@ Ask me anything:
         timestamp: new Date(),
       }]);
     } catch (err: any) {
-      console.error(err);
+      console.warn('API connection failed or hosted statically on Netlify, using client-side fallback adviser:', err);
+      const fallbackReply = generateFallbackResponse(textToSend, lang);
       setMessages(prev => [...prev, {
         role: 'model',
-        content: lang === 'ko' 
-          ? '⚠️ AI 서버와 일시적으로 통신이 원활하지 않습니다. 관리자 설정에서 GEMINI_API_KEY가 등록되어 있는지 학인해 주세요.' 
-          : '⚠️ Temporary communication issue with the AI Copilot. Please verify that GEMINI_API_KEY is properly configured.',
+        content: fallbackReply,
         timestamp: new Date(),
       }]);
     } finally {
