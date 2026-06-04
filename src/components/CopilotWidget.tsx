@@ -92,37 +92,94 @@ Ask me anything:
     setIsLoading(true);
 
     try {
-      // Build simple context history for server side request
+      // Build simple context history for server side/REST API request
       const historyPayload = messages.slice(1).map(m => ({
         role: m.role,
         content: m.content
       }));
 
-      const response = await fetch('/api/copilot', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: textToSend,
-          history: historyPayload,
-          language: lang,
-        }),
-      });
+      let replyContent = '';
 
-      if (!response.ok) {
-        throw new Error('API server returned error');
+      // Look for a client-side environment variable. This allows static hosts like Netlify
+      // to run live, dynamic Gemini models directly without a custom node backend.
+      const clientApiKey = (import.meta as any).env?.VITE_GEMINI_API_KEY;
+
+      if (clientApiKey) {
+        console.log('[FuturePath Copilot] Found client-side VITE_GEMINI_API_KEY! Routing request directly to Gemini API.');
+        
+        const systemInstruction = `
+You are the "FuturePath Career Copilot for Teens" (퓨처패스 웹 캐드/커리어 코파일럿), a specialized AI mentor designed to help teenagers, middle school, and high school students navigate internships, competitions, career planning, and coding.
+
+Core Context & Rules:
+1. Always helpful, kind, professional, encourage youth students.
+2. Search and recommend events in FuturePath database: Kakao junior internship, KMO math cup, KSEF science fair, KOI coding olympiad, KAIO AI olympiad, Humans In Space, TPL physics.
+3. Keep answers concise, clear, and action-oriented. Match the user's language (Korean or English).
+        `;
+
+        const restContents = [
+          ...historyPayload.map(h => ({
+            role: h.role === 'user' ? 'user' : 'model',
+            parts: [{ text: h.content }]
+          })),
+          {
+            role: 'user',
+            parts: [{ text: textToSend }]
+          }
+        ];
+
+        // Direct fetch to Gemini API
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${clientApiKey}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            contents: restContents,
+            systemInstruction: {
+              parts: [{ text: systemInstruction }]
+            },
+            generationConfig: {
+              temperature: 0.7,
+            }
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error('Gemini REST API failed');
+        }
+
+        const data = await response.json();
+        replyContent = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else {
+        // Fall back to relative server API router
+        const response = await fetch('/api/copilot', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message: textToSend,
+            history: historyPayload,
+            language: lang,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error('Server API router is not reachable or returned error');
+        }
+
+        const data = await response.json();
+        replyContent = data.reply || '';
       }
-
-      const data = await response.json();
       
       setMessages(prev => [...prev, {
         role: 'model',
-        content: data.reply || (lang === 'ko' ? '답변을 가져오지 못했습니다.' : 'Failed to fetch reply.'),
+        content: replyContent || (lang === 'ko' ? '답변을 가져오지 못했습니다.' : 'Failed to fetch reply.'),
         timestamp: new Date(),
       }]);
     } catch (err: any) {
       console.warn('API connection failed or hosted statically on Netlify, using client-side fallback adviser:', err);
+      // Perfect fallback: searches and processes actual data structures from INITIAL_POSTS
       const fallbackReply = generateFallbackResponse(textToSend, lang);
       setMessages(prev => [...prev, {
         role: 'model',

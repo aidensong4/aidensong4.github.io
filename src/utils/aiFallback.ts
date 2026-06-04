@@ -1,13 +1,92 @@
+import { INITIAL_POSTS } from '../data/initialData';
+
 /**
- * Smart client-side fallback response generator for FuturePath Career Copilot.
- * This ensures that when the application is hosted statically (e.g., on Netlify),
- * any questions about academic programs, olimpiads, design, coding, or internships
- * receive realistic, high-fidelity answers immediately.
+ * Highly intelligent, dynamic client-side fallback response generator for FuturePath Career Copilot.
+ * When hosted statically (e.g., on Netlify or GitHub Pages), it searches and processes the live
+ * INITIAL_POSTS list to provide pinpoint, realistic, and highly contextualized matching responses.
  */
 export function generateFallbackResponse(message: string, language: string): string {
   const query = message.toLowerCase().trim();
   const isKo = language === "ko" || /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(message);
 
+  // 1. Direct Search Matching in Live DB (INITIAL_POSTS)
+  const queryWords = query.split(/\s+/).filter(word => word.length > 0);
+  const matchedPosts = INITIAL_POSTS.map(post => {
+    let score = 0;
+    const title = (isKo ? post.title_ko : post.title_en).toLowerCase();
+    const organizer = (isKo ? post.organizer_ko : post.organizer_en).toLowerCase();
+    const description = (isKo ? post.description_ko : post.description_en).toLowerCase();
+    const tags = (isKo ? post.tags_ko : post.tags_en).map(t => t.toLowerCase());
+
+    // Calculate score based on exact term matches or substring matches
+    for (const word of queryWords) {
+      if (title.includes(word)) score += 10;
+      if (organizer.includes(word)) score += 5;
+      if (description.includes(word)) score += 3;
+      if (tags.some(t => t.includes(word))) score += 8;
+    }
+
+    return { post, score };
+  })
+  .filter(item => item.score > 0)
+  .sort((a, b) => b.score - a.score);
+
+  // If we found solid matches, generate a beautifully formatted search-result advice
+  if (matchedPosts.length > 0) {
+    const topMatches = matchedPosts.slice(0, 3);
+    const keywordsHighlighted = queryWords.map(w => `**${w}**`).join(', ');
+
+    if (isKo) {
+      let reply = ` FuturePath 데이터베이스 검색 결과, 질문하신 키워드(${keywordsHighlighted})와 가장 깊은 관련이 있는 추천 공모전, 인턴십, 합격 수기를 매칭해 드립니다! 🎯\n\n`;
+      
+      topMatches.forEach(({ post }, idx) => {
+        const categoryMap: Record<string, string> = {
+          internship: '💼 주니어 인턴십',
+          competition: '🏆 공식 공모대회',
+          review: '⭐ 합격자 생생리포트'
+        };
+        const categoryLabel = categoryMap[post.category] || '💡 정보';
+        
+        reply += `${idx + 1}. **[${categoryLabel}] ${post.title_ko}**\n`;
+        reply += `   • **주최/작성**: ${post.organizer_ko}\n`;
+        reply += `   • **주요 내용**: ${post.description_ko}\n`;
+        reply += `   • **마감 및 일정**: ${post.deadline_ko}\n`;
+        if (post.url) {
+          // Parse url clean text
+          reply += `   • **공식 채널 바로가기**: [클릭하여 이동하기](${post.url})\n`;
+        }
+        reply += `\n`;
+      });
+
+      reply += `💡 **멘토의 한마디**: 관심 있는 활동에 도전하실 때는 꼭 상단 메뉴의 **합격 리뷰(Review)** 탭에서 선배들의 기획 방법, 대비 요령을 먼저 연구해 보세요. 큰 가점이 됩니다!`;
+      return reply;
+    } else {
+      let reply = ` Search Results: I've found the following premier opportunities in our database that match your query (${keywordsHighlighted})! 🎯\n\n`;
+      
+      topMatches.forEach(({ post }, idx) => {
+        const categoryMap: Record<string, string> = {
+          internship: '💼 Internship',
+          competition: '🏆 Competition',
+          review: '⭐ Real Review'
+        };
+        const categoryLabel = categoryMap[post.category] || '💡 Info';
+        
+        reply += `${idx + 1}. **[${categoryLabel}] ${post.title_en}**\n`;
+        reply += `   • **Organizer**: ${post.organizer_en}\n`;
+        reply += `   • **Highlights**: ${post.description_en}\n`;
+        reply += `   • **Deadline/Date**: ${post.deadline_en}\n`;
+        if (post.url) {
+          reply += `   • **Official Link**: [Visit Official Channel](${post.url})\n`;
+        }
+        reply += `\n`;
+      });
+
+      reply += `💡 **Mentor's Tip**: Before applying, make sure to read similar student project reviews in the "Review" category tab at the top. Understanding their pathways is the #1 key to success!`;
+      return reply;
+    }
+  }
+
+  // 2. Specific Topic-Based Fallbacks for non-exact search queries
   if (isKo) {
     if (query.includes("인턴") || query.includes("intern") || query.includes("일") || query.includes("경험") || query.includes("카카오")) {
       return `FuturePath의 청소년 맞춤형 **인턴십 아카이브 및 팁**을 추천해 드립니다! 💼
@@ -40,7 +119,7 @@ export function generateFallbackResponse(message: string, language: string): str
 2. 기출 아카이브와 함께 선배들의 성공 수기를 적극적으로 참고하시는 것을 추천합니다. ✨`;
     }
 
-    if (query.includes("과학") || query.includes("ksef") || query.includes("science") || query.includes("지구") || query.includes("물리") || query.includes("화학") || query.includes("우주") || query.includes("보령") || query.includes("생명")) {
+    if (query.includes("과학") || query.includes("ksef") || query.includes("science") || query.includes("지구") || query.includes("물리") || query.includes("화학") || query.includes("우주") || query.includes("보령") || query.includes("생명") || query.includes("논문")) {
       return `자연과학 및 공학 계열 청소년들을 위한 최고의 **과학 경진대회/올림피아드 정보**입니다! 🔬
 
 추천 과학 탐구 공모 대회의 모든 것:
@@ -56,7 +135,7 @@ export function generateFallbackResponse(message: string, language: string): str
 - 사소한 현상도 논문의 형태로 '서론 - 가설 설정 - 실험 - 결론 도출 - 참고문헌' 프로세스를 연습해 기록하는 것이 서류 심상에서 압도적인 가산점을 줍니다! ✨`;
     }
 
-    if (query.includes("정보") || query.includes("koi") || query.includes("it") || query.includes("코딩") || query.includes("개발") || query.includes("컴퓨터") || query.includes("인공지능") || query.includes("ai")) {
+    if (query.includes("정보") || query.includes("koi") || query.includes("it") || query.includes("코딩") || query.includes("개발") || query.includes("컴퓨터") || query.includes("인공지능") || query.includes("ai") || query.includes("알고리즘") || query.includes("프로그래밍")) {
       return `IT, 컴퓨터 과학, 소프트웨어 개발 및 코딩에 열정을 불태우는 청소년을 위한 **정보 올림피아드 및 코딩 대회** 목록입니다! 💻
 
 핵심적인 대회 및 활동 정보:
@@ -73,7 +152,7 @@ export function generateFallbackResponse(message: string, language: string): str
 - 단순 코딩보다 '사회의 구체적 불편함을 소프트웨어(HTML/Tailwind/React 등)로 해결한 경향'을 기술하는 기획서가 공모전 입상에 기여합니다. ✨`;
     }
 
-    if (query.includes("창업") || query.includes("비즈") || query.includes("startup") || query.includes("기획") || query.includes("아이디어")) {
+    if (query.includes("창업") || query.includes("비즈") || query.includes("startup") || query.includes("기획") || query.includes("아이디어") || query.includes("경영")) {
       return `청소년 혁신 세대를 주도하는 **창업 공모전 & 비즈니스 스타트업 페스티벌** 안내입니다! 🚀
 
 대표 정보 및 기회:
@@ -88,7 +167,7 @@ export function generateFallbackResponse(message: string, language: string): str
 2. 해결책에 Figma 혹은 웹 페이지 프로토타입 시안을 포함하면 입상 확률이 극대화됩니다! ✨`;
     }
 
-    if (query.includes("피그마") || query.includes("figma") || query.includes("포트폴리오") || query.includes("디자인") || query.includes("art")) {
+    if (query.includes("피그마") || query.includes("figma") || query.includes("포트폴리오") || query.includes("디자인") || query.includes("art") || query.includes("예술") || query.includes("미술")) {
       return `청소년들이 기획과 개발 역량을 증명하기에 가장 완벽한 시각적 무기, **Figma 및 포트폴리오 준비 가이드**입니다! 🎨
 
 성공적인 포트폴리오 포인트를 짚어 드릴게요:
@@ -99,19 +178,34 @@ export function generateFallbackResponse(message: string, language: string): str
 FuturePath 아카이브 메인 페이지에서는 관련 우수 기획서 분석 리포트도 확인하실 수 있습니다! 😊`;
     }
 
-    // Default general Korean help
-    return `FuturePath AI 커리어 코파일럿에 오신 것을 환영합니다! 🤝
+    if (query.includes("안녕") || query.includes("반가") || query.includes("하이") || query.includes("누구") || query.includes("도와")) {
+      return `안녕하세요! **FuturePath AI 커리어 코파일럿**입니다. 🤝
+컴퓨터공학, 자연과학, 수학, 비즈니스 및 인턴십 등 청소년들의 성장을 위한 완벽한 지침서가 되어드릴게요.
 
-FuturePath는 대한민국 최초이자 최고의 청소년 학업·대외활동 오프라인 아카이브 전문 공간입니다.
+궁금하신 것을 구체적으로 물어보시면 맞춤형 대외활동 매칭과 특급 멘토링 팁을 드립니다!
+• **"코딩 캠프나 인턴십 있나요?"**
+• **"한국수학올림피아드 KMO 팁"**
+• **"포트폴리오 짜는 노하우가 궁금해요"**`;
+    }
 
-궁금하신 대회, 인턴십, 진학 포트폴리오 팁에 맞서 무엇이든 질문하실 수 있습니다!
-• **"추천 대회 목록 알려줘"**
-• **"코딩올림피아드 KOI 준비하려면?"**
-• **"자연과학 KSEF 지원 팁"**
+    // Dynamic Context-Adaptive Fallback for any other Korean question
+    return `질문해주신 **'${message}'**와(과) 관련하여, FuturePath의 주니어 커리어 멘토로서 다음과 같은 실전 성장 팁과 로드맵을 제안해 드립니다! 🌟
 
-*(안내: 현재 안정적인 고성능 오프라인 스마트 어시스트 필터링 모드가 구동 중입니다.)* ✨`;
+**1. 맞춤형 활동 탐색**
+* 질문하신 분야에 전문적인 경험을 얻고 싶다면, FuturePath 메인 아카이브의 **'공모전(Competition)'** 및 **'인턴십(Internship)'** 탭에 나열된 활동들을 상세히 비교해 보세요.
+* 특히 각 공모전 하단에 첨부된 **'공식 사이트 링크'**를 통해 실제 참가 신청 요강을 사전에 파악해 두는 것이 준비의 첫걸음입니다.
+
+**2. 선배들의 리포트 참고**
+* 가장 효율적이고 완벽한 준비 방법은 상단 **'생생 후기(Review)'** 서비스 탭에서 선배들이 기록해둔 실제 후기 요약을 꼼꼼히 탐색하는 것입니다.
+* 아이디어 기획, 피그마(Figma) 프레젠테이션 설계, 포트폴리오 빌딩 비결이 고스란히 담겨 있습니다.
+
+**3. 주니어 포트폴리오 업그레이드 비법**
+* 거창한 스펙보다는 '사소한 관심사에서 출발하여 깊게 파고든 분석 기록'이 심사위원의 눈을 사로잡습니다.
+* 진행 중인 스터디나 개발 로그를 GitHub 또는 개인 블로그에 꾸준히 아카이브하세요.
+
+더 알고 싶으신 구체적인 대회 명칭이나 정보가 있다면 편하게 이어서 질문해 주세요! 😊`;
   } else {
-    // English Fallback
+    // English custom fallbacks
     if (query.includes("intern") || query.includes("work") || query.includes("job") || query.includes("experience")) {
       return `Welcome to **FuturePath Academic & Internship Advisory**! 💼
 
@@ -138,13 +232,30 @@ Let me know if you want detailed suggestions on custom development tools! ✨`;
 **Pro Tip**: Focus on detailing your research questions and exact quantitative results in your project logbook to gain extra review points. ✨`;
     }
 
-    return `Hello! How can I help you navigate your academic journey today? 🤝
+    if (query.includes("hello") || query.includes("hi") || query.includes("who are you") || query.includes("greet")) {
+      return `Hello! I'm the **FuturePath AI Career Copilot**. 🤝
+Your smart mentor for exploring careers, internships, and contests.
 
-You can ask about:
+Ask me about:
 • **"Show me active internship listings"**
-• **"Provide prep tips for KSEF or KOI"**
-• **"How do I start building a development portfolio?"**
+• **"Provide advice on high school coding contests"**
+• **"How can I kickstart my development portfolio?"**`;
+    }
 
-*(Note: High-speed local secure backup active. Register a GEMINI_API_KEY to experience unlimited deep AI reasoning.)*`;
+    // Dynamic Context-Adaptive Fallback for any other English question
+    return `Regarding your inquiry about **'${message}'**, here are our strategic youth guidance & career pathways: 🌟
+
+**1. Explore Dedicated Matches**
+* To find physical opportunities aligning with your target direction, switch between the **'Internship'** and **'Competition'** categories in our main archive screen.
+* Each database record has an official outbound shortcut link. Read their strict compliance lists prior to entering.
+
+**2. Learn from Experienced Peers**
+* The best preparation method is studying past student guides in our **'Review'** section.
+* Read practical analysis on Kaggle models, Figma layouts, presentation deck strategies, and pass metrics.
+
+**3. Build a Progressive Portfolio**
+* Start documenting your academic development cycle on GitHub, Notion, or personal logs today. Small, consistent iterations matter more to admissions panels than massive, complex single projects.
+
+Feel free to refine your questions or specify any competition name to get bespoke advice! 😊`;
   }
 }
