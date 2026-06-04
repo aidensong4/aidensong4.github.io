@@ -144,8 +144,9 @@ Ask me anything:
     ]);
   };
 
-  // Safe and craft-centric micro-markdown formatter
+  // Safe and craft-centric micro-markdown formatter that handles bold (**text**) and markdown links ([title](url)) elegantly
   const renderFormattedText = (text: string) => {
+    if (!text) return null;
     const lines = text.split('\n');
     return lines.map((line, lineIdx) => {
       // Detect simple bullet lists
@@ -155,65 +156,53 @@ Ask me anything:
         processedLine = line.trim().replace(/^(•|\*|-)\s*/, '');
       }
 
-      // Process Bold (**bold**)
-      const boldRegex = /\*\*(.*?)\*\*/g;
-      const parts: React.ReactNode[] = [];
-      let lastIndex = 0;
-      let match;
-
-      while ((match = boldRegex.exec(processedLine)) !== null) {
-        const textBefore = processedLine.substring(lastIndex, match.index);
-        const boldText = match[1];
-
-        if (textBefore) parts.push(textBefore);
-
-        // Sub-process links inside bold text or general text
-        parts.push(<strong key={`bold-${match.index}`} className="font-extrabold text-slate-900">{boldText}</strong>);
-        lastIndex = boldRegex.lastIndex;
-      }
-
-      if (lastIndex < processedLine.length) {
-        parts.push(processedLine.substring(lastIndex));
-      }
-
-      // Render link processing [title](url) helper
-      let finalContent: React.ReactNode = parts.length > 0 ? parts : processedLine;
-      if (typeof finalContent === 'string' || Array.isArray(finalContent)) {
-        const textString = Array.isArray(finalContent) ? finalContent.join('') : finalContent;
-        const linkRegex = /\[(.*?)\]\((.*?)\)/g;
-        const linkParts: React.ReactNode[] = [];
-        let linkLastIndex = 0;
-        let linkMatch;
-
-        while ((linkMatch = linkRegex.exec(textString)) !== null) {
-          const textBefore = textString.substring(linkLastIndex, linkMatch.index);
-          const linkTitle = linkMatch[1];
-          const linkUrl = linkMatch[2];
-
-          if (textBefore) linkParts.push(textBefore);
-          linkParts.push(
-            <a 
-              key={`link-${linkMatch.index}`} 
-              href={linkUrl} 
-              target="_blank" 
-              rel="noreferrer" 
-              className="inline-flex items-center gap-0.5 font-bold text-blue-600 hover:text-blue-800 underline hover:no-underline cursor-pointer"
-            >
-              {linkTitle}
-              <ExternalLink size={10} className="inline" />
-            </a>
-          );
-          linkLastIndex = linkRegex.lastIndex;
+      // Layered tokens parsing of bold and links
+      const regex = /(\*\*.*?\*\*|\[.*?\]\(.*?\))/g;
+      const tokens = processedLine.split(regex);
+      const finalContent = tokens.map((token, idx) => {
+        if (token.startsWith('**') && token.endsWith('**')) {
+          const boldText = token.slice(2, -2);
+          // If the bold text contains a link, sub-parse it
+          const linkMatch = boldText.match(/\[(.*?)\]\((.*?)\)/);
+          if (linkMatch) {
+            const linkTitle = linkMatch[1];
+            const linkUrl = linkMatch[2];
+            return (
+              <strong key={idx} className="font-extrabold text-slate-900">
+                <a 
+                  href={linkUrl} 
+                  target="_blank" 
+                  rel="noreferrer" 
+                  className="inline-flex items-center gap-0.5 font-bold text-blue-600 hover:text-blue-800 underline hover:no-underline cursor-pointer"
+                >
+                  {linkTitle}
+                  <ExternalLink size={10} className="inline ml-0.5" />
+                </a>
+              </strong>
+            );
+          }
+          return <strong key={idx} className="font-extrabold text-slate-900">{boldText}</strong>;
+        } else if (token.startsWith('[') && token.includes('](') && token.endsWith(')')) {
+          const linkMatch = token.match(/\[(.*?)\]\((.*?)\)/);
+          if (linkMatch) {
+            const linkTitle = linkMatch[1];
+            const linkUrl = linkMatch[2];
+            return (
+              <a 
+                key={idx} 
+                href={linkUrl} 
+                target="_blank" 
+                rel="noreferrer" 
+                className="inline-flex items-center gap-0.5 font-bold text-blue-600 hover:text-blue-800 underline hover:no-underline cursor-pointer"
+              >
+                {linkTitle}
+                <ExternalLink size={10} className="inline ml-0.5" />
+              </a>
+            );
+          }
         }
-
-        if (linkLastIndex < textString.length) {
-          linkParts.push(textString.substring(linkLastIndex));
-        }
-
-        if (linkParts.length > 0) {
-          finalContent = linkParts;
-        }
-      }
+        return token;
+      });
 
       if (isBullet) {
         return (
@@ -224,7 +213,7 @@ Ask me anything:
       }
 
       return (
-        <p key={lineIdx} className="text-xs text-slate-750 font-medium leading-relaxed min-h-[4px]">
+        <p key={lineIdx} className="text-xs text-slate-755 font-medium leading-relaxed min-h-[4px]">
           {finalContent}
         </p>
       );
